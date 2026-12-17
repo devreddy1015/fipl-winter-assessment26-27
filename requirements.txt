@@ -1,0 +1,3 @@
+# The default pipeline uses only the Python 3.10+ standard library.
+# Only needed when LLM_ENABLED=1:
+anthropic>=1.0

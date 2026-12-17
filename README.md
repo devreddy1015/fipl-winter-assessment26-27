@@ -1,3 +1,40 @@
+# Solution: how to run it
+
+Python 3.10+. The default pipeline uses only the standard library: no install, no API key, no database.
+
+```bash
+git clone <this repo> && cd <this repo>
+cp .env.example .env            # optional: set CANDIDATE_NAME; the LLM step stays off by default
+
+python -m solution index --tickets data/tickets/past_tickets.json
+python -c "import json; [print(json.dumps(x['input'])) for x in json.load(open('data/tickets/practice_tickets.json'))]" > my_tickets.jsonl
+python -m solution predict --input my_tickets.jsonl --output predictions.jsonl
+python -m solution evaluate --gold data/tickets/practice_tickets.json --out submission/metrics.json
+python -m solution view --predictions predictions.jsonl --ticket-id T-20011 --role client
+python -m solution view --predictions predictions.jsonl --ticket-id T-20011 --role developer --user dev_17 --assigned-to dev_17
+
+python -m unittest discover -s tests   # 20 tests: pipeline, access control, metrics, optional LLM, CLI
+python scripts/loo_eval.py             # leave-one-out check on the 60 past tickets
+```
+
+`evaluate` also prints p95 latency and every disagreement with gold to stderr. Add `--predictions-out preds.jsonl` to keep the predictions.
+
+**Optional LLM step.** `pip install -r requirements.txt`, then set `LLM_ENABLED=1` and `ANTHROPIC_API_KEY` (or run `ant auth login`). The LLM (default `claude-opus-5-5`, effort `low`) only rewrites the client-facing summary and steps of non-technical answers. It sees the ticket and the public text of the sources already chosen, never a developer fix, and its output is redacted again. If it fails, the deterministic answer is kept. Decisions, citations and access control never depend on it.
+
+**Code layout** (`solution/`):
+
+| File | Role |
+|---|---|
+| `kb.py` | Loads past tickets and module notes (one chunk per note line), splits developer-only text out of past solutions, builds a TF-IDF index in `index/kb_index.json` (sorted keys, so rebuilding gives identical bytes). |
+| `retrieve.py` | Hybrid retrieval: cosine on the whole ticket and on each sentence (multi-part tickets), plus a bonus for an exact error-code match. |
+| `rules.py` | R1 scope, R2 clarity, R6 module, R4 developer routing, injection flags. |
+| `pipeline.py` | One ticket to one prediction: citations, answer text, technical fix, confidence, telemetry, failure fallback. |
+| `access.py` | R5: redaction of developer identifiers plus a per-role field whitelist for `view`. |
+| `evaluate.py` | The five metrics as defined in `validation/VALIDATION.md`. |
+| `llm.py` | Optional LLM rewrite (off by default). |
+
+---
+
 # Intern Assignment: AI Support Ticket Assistant
 
 > ## Important: report writing rules
